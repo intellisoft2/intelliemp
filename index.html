@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%22116%22%20height%3D%22116%22%20rx%3D%2226%22%20fill%3D%22%2312304d%22%20stroke%3D%22%232a4a68%22%20stroke-width%3D%223%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%2242%22%20r%3D%2215%22%20fill%3D%22%234de0c3%22%2F%3E%3Cpath%20d%3D%22M30%2092c3-17%2015-27%2030-27s27%2010%2030%2027%22%20fill%3D%22none%22%20stroke%3D%22%2370aaff%22%20stroke-width%3D%2211%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M48%2088l9%208%2017-19%22%20fill%3D%22none%22%20stroke%3D%22%23bff5ea%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E">
 <link rel="canonical" href="https://employee.intellisoft-tech.com/">
-<script>window.IE_CONFIG = {"e":"Y2V4ZS85M3phd3dNZWVpUzF5VkV2YVhmb2F3blpsSnJRSTN2X3hWOW96aThIZXI3VlEtUXBXZVlKMkkzZnlGdk5JMU1DS3diY3lmS0Evcy9zb3JjYW0vbW9jLmVsZ29vZy50cGlyY3MvLzpzcHR0aA==","version":"1.1.54"};</script>
+<script>window.IE_CONFIG = {"e":"Y2V4ZS85M3phd3dNZWVpUzF5VkV2YVhmb2F3blpsSnJRSTN2X3hWOW96aThIZXI3VlEtUXBXZVlKMkkzZnlGdk5JMU1DS3diY3lmS0Evcy9zb3JjYW0vbW9jLmVsZ29vZy50cGlyY3MvLzpzcHR0aA==","version":"1.1.56"};</script>
 <style>
 
 :root{--navy:#0b1b2e;--navy2:#12263d;--navy3:#1b3553;--line:#e3e8ef;--ink:#0f1c2b;--ink2:#41526a;--mute:#6b7a90;--bg:#f4f6f9;--card:#fff;
@@ -5278,7 +5278,7 @@ function clientTabs(cur) {
 }
 PAGES.clients = async (parts, params) => {
   if (!can('pay.view')) return go('#app');
-  if ((params || {}).view === 'bank') return can('confidential.view') ? bankPage() : go('#app/clients');
+  if ((params || {}).view === 'bank') return can('confidential.view') ? bankPage(params) : go('#app/clients');
   if ((params || {}).view === 'reconciliation') return financialPage(params);
   if ((params || {}).view === 'invoices') return clientInvoicesPage(params);
   const [list, dupes] = await Promise.all([call('listClients'), call('listClientDupes').catch(() => [])]); S.cache.clients = list;
@@ -5517,7 +5517,7 @@ function invoiceHtml(v) {
       '<div><h6>Service period</h6>' + period + '</div></div>' +
     '<table class="invx-lines"><thead><tr><th style="width:112px">Period</th><th>Description</th><th class="num" style="width:64px">Qty</th><th class="num" style="width:90px">Rate</th><th class="num" style="width:110px">Amount</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
     '<div class="invx-foot"><div class="invx-pay">' + (F.payNote ? '<h6>How to pay</h6>' + esc(F.payNote) + '\n' : '') + '<span class="muted">Please include invoice # ' + esc(v.number) + ' with your payment.</span>' + (v.notes ? '\n\n' + esc(v.notes) : '') + '</div>' +
-      '<table class="invx-totals"><tr><td>Subtotal</td><td class="num">' + m(v.total) + '</td></tr>' + pays + '<tr class="due"><td>Balance due</td><td class="num">' + m(v.status === 'Void' ? 0 : bal) + '</td></tr></table></div>' +
+      '<table class="invx-totals"><tr><td>Subtotal</td><td class="num">' + m(v.total) + '</td></tr>' + ((v.adjNotes || []).length ? v.adjNotes.map(a => '<tr><td>' + esc({ Credit: 'Credit note', Debit: 'Debit note', Reversal: 'Reversal' }[a.type] || a.type) + ' ' + esc(a.number) + (a.date ? ' · ' + esc(fmtDate(a.date)) : '') + '</td><td class="num">' + (a.amount < 0 ? '−' + m(-a.amount) : '+' + m(a.amount)) + '</td></tr>').join('') : v.effectiveTotal !== undefined && v.effectiveTotal !== v.total ? '<tr><td>Net approved adjustments</td><td class="num">' + m(v.effectiveTotal - v.total) + '</td></tr>' : '') + pays + '<tr class="due"><td>Balance due</td><td class="num">' + m(v.status === 'Void' ? 0 : bal) + '</td></tr></table></div>' +
     '<div class="invx-thanks">Thank you for your business — ' + esc(F.name || org.legalName || org.name) + '</div></div>';
 }
 const cinvFind = id => [].concat(S.cache.client ? S.cache.client.invoices : [], S.cache.cinvList || []).find(x => x.id === id);
@@ -5800,37 +5800,342 @@ FORMS['assignment-report'] = async v => {
     r.map(a => '<tr><td>' + esc(a.clientName) + ' / <b>' + esc(a.projectName) + '</b>' + (a.poExpired ? ' ' + chip('PO expired', 'warn') : '') + '</td><td>' + esc(a.hours) + ' h</td><td>' + esc(a.unbilledHours) + ' h</td><td>' + cMoney(a.rateSpread, a.currency) + '</td></tr>').join('') +
     '</tbody></table></div>' : '<p class="muted">No assignments.</p>', true);
 };
-async function financialPage(params){
- const r=await call('financialDashboard',{clientId:params.clientId||''}), clients=await call('listClients'); S.cache.financial=r;
- const table=(headers,rows)=>'<div class="tblwrap"><table class="tbl"><thead><tr>'+headers.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x==null?'—':String(x))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
- const aging=Object.keys(r.aging).map(c=>'<h3>'+esc(c)+'</h3><div class="stats">'+Object.entries(r.aging[c]).map(([k,v])=>'<div class="stat"><b>'+esc(cMoney(v,c))+'</b><span>'+esc(({current:'Current',d30:'1–30 days',d60:'31–60 days',d90:'61–90 days',older:'90+ days',unknown:'Unknown due date'})[k])+'</span></div>').join('')+'</div>').join('');
- return head('Financial reconciliation','Accounts receivable · '+r.asOf,'<button class="btn ghost" data-action="fin-export">Export statement CSV</button> '+(can('billing.manage')?'<button class="btn ghost" data-action="fin-audit">Export audit CSV</button> <button class="btn ghost" data-action="fin-journal">Interrupted journals</button>':''))+clientTabs('reconciliation')+'<div class="card"><h3>Customer statement</h3><select data-native="1" data-change="fin-client"><option value="">All customers</option>'+clients.map(c=>'<option value="'+esc(c.id)+'" '+(params.clientId===c.id?'selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select>'+aging+'</div><div class="card"><h3>Payment performance</h3>'+table(['Customer','Currency','Outstanding','Paid with evidence','Avg days late'],r.scorecards.map(s=>[s.clientName,s.currency,cMoney(s.outstanding,s.currency),s.paidCount,s.averageDaysLate==null?null:s.averageDaysLate.toFixed(1)]))+'</div><div class="card"><h3>Invoice evidence and aging</h3>'+table(['Invoice','Customer','Due','Balance','Days overdue','Days paid late','Evidence'],r.invoices.map(v=>[v.number,v.clientName,v.dueDate,cMoney(v.balance,v.currency),v.daysOverdue,v.daysPaidLate,v.evidence]))+'</div><div class="card"><h3>Receipts and credits</h3>'+table(['Customer','Date','Reference','Amount (receipt currency not recorded)','Unapplied','Status'],r.payments.map(p=>[p.clientName,p.date,p.reference,p.amount,p.unapplied,p.status]))+(can('billing.manage')?r.payments.filter(p=>p.status!=='Void'&&p.unapplied>0).map(p=>'<button class="btn ghost" data-action="fin-credit" data-id="'+esc(p.id)+'">Allocate credit · '+esc(p.clientName)+' · '+esc(p.unapplied)+'</button>').join(' '):'')+(can('billing.manage')&&can('confidential.view')?r.payments.filter(p=>p.status==='Active').map(p=>'<button class="btn ghost" data-action="fin-reallocate" data-id="'+esc(p.id)+'">Reallocate · '+esc(p.clientName)+' · '+esc(p.amount)+'</button>').join(' '):'')+'</div><div class="card"><h3>Exceptions</h3>'+table(['Issue','Record'],r.exceptions.map(e=>[e.type,e.number||e.id]))+'<button class="btn ghost" data-action="fin-unbilled">Review current month unbilled candidates</button></div>';
+const FIN_BUCKETS = [['current', 'Not due yet', ''], ['d30', '1–30 days overdue', 'warn'], ['d60', '31–60 days', 'warn'], ['d90', '61–90 days', 'bad'], ['older', '90+ days', 'bad'], ['unknown', 'No due date', '']];
+const finTable = (headers, rows, empty) => rows.length
+  ? '<div class="tblwrap"><table class="tbl"><thead><tr>' + headers.map(h => '<th' + (/^(Original|Adjusted|Balance|Amount|Unapplied|Outstanding|Hours)/.test(h) ? ' class="num"' : '') + '>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>'
+  : '<div class="empty">' + esc(empty) + '</div>';
+const finTd = (html, num) => '<td' + (num ? ' class="num"' : '') + '>' + (html === null || html === undefined || html === '' ? '<span class="muted">—</span>' : html) + '</td>';
+function finInvStatus(v) {
+  if (v.status === 'Void') return chip('Void');
+  if (v.balance > 0 && v.daysOverdue > 0) return chip('Overdue ' + v.daysOverdue + ' day' + (v.daysOverdue === 1 ? '' : 's'), 'bad');
+  if (v.balance > 0) return v.dueDate ? chip('Due ' + fmtDate(v.dueDate), 'info') : chip('No due date', 'warn');
+  if (v.daysPaidLate !== null && v.daysPaidLate !== undefined) return chip(v.daysPaidLate ? 'Paid ' + v.daysPaidLate + ' days late' : 'Paid on time', v.daysPaidLate ? 'warn' : 'ok');
+  return chip(v.status === 'Paid' ? 'Paid' : v.status, v.status === 'Paid' ? 'ok' : '');
 }
-CHANGES['fin-client']=el=>go('#app/clients?view=reconciliation&clientId='+encodeURIComponent(el.value));
-function finCsv(rows){return rows.map(row=>row.map(v=>'"'+String(v==null?'':v).replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')+'"').join(',')).join('\r\n');}
-ACTIONS['fin-export']=()=>{const r=S.cache.financial;download('customer-statement.csv',finCsv([['Type','Customer','Number','Date','Due','Currency','Amount','Balance or unapplied','Status','Days overdue','Days paid late','Evidence'],...r.invoices.map(v=>['Invoice',v.clientName,v.number,v.issueDate,v.dueDate,v.currency,v.total,v.balance,v.status,v.daysOverdue,v.daysPaidLate,v.evidence]),...r.payments.map(p=>['Receipt',p.clientName,p.reference,p.date,'','Unknown',p.amount,p.unapplied,p.status])]),'text/csv');};
-ACTIONS['fin-audit']=async()=>{const r=await call('financialAuditHistory');download('financial-audit.csv',finCsv([['Date','Actor','Action','Detail'],...r.map(a=>[a.date,a.actor,a.action,a.detail])]),'text/csv');};
-ACTIONS['fin-credit']=async el=>{const p=S.cache.financial.payments.find(x=>x.id===el.dataset.id);const invoices=S.cache.financial.invoices.filter(v=>v.balance>0&&v.clientId===p.clientId);openModal('Allocate existing credit','<p>Available: '+esc(p.unapplied)+'</p>'+invoices.map(v=>'<label>'+esc(v.number)+' · '+esc(cMoney(v.balance,v.currency))+'<input type="number" min="0" max="'+v.balance+'" step="0.01" data-fin-invoice="'+esc(v.id)+'"></label>').join('')+'<button class="btn" data-action="fin-credit-apply" data-id="'+esc(p.id)+'">Preview and apply</button>');};
-ACTIONS['fin-credit-apply']=async el=>{const input={id:el.dataset.id,apply:Array.from(document.querySelectorAll('[data-fin-invoice]')).filter(x=>Number(x.value)>0).map(x=>({invoiceId:x.dataset.finInvoice,amount:Number(x.value)}))};const p=await call('previewCreditAllocation',input);if(!await ask({title:'Confirm credit allocation',body:p.rows.map(x=>x.number+': '+x.before+' → '+x.after).join('; ')+'; credit '+p.before+' → '+p.after,ok:'Apply'}))return;await busy(el,call('allocateClientCredit',Object.assign(input,{expectedUnapplied:p.before,expectedRows:p.rows})));closeModal();await reloadCurrent();};
-ACTIONS['fin-unbilled']=async()=>{const day=S.cache.financial.asOf;const rows=await call('financialUnbilled',{from:day.slice(0,7)+'-01',to:day});openModal('Unbilled candidates — review before billing','<p>Invoice-covered dates excluded; not a billing authorization.</p>'+rows.map(r=>'<p>'+esc(r.clientName)+' · '+esc(r.employeeId)+' · '+esc(r.candidateHours==null?'Review':r.candidateHours+' h')+' '+esc(r.review.join('; '))+'</p>').join(''));};
-ACTIONS['fin-reallocate']=el=>{const p=S.cache.financial.payments.find(x=>x.id===el.dataset.id);const rows=S.cache.financial.invoices.filter(v=>v.clientId===p.clientId&&['Sent','Partially Paid','Paid'].includes(v.status));openModal('Reallocate receipt','<p>Receipt amount: '+esc(p.amount)+'. Enter final allocations; omitted amounts become credit.</p>'+rows.map(v=>'<label>'+esc(v.number)+'<input type="number" min="0" step="0.01" data-realloc="'+esc(v.id)+'" value="'+esc((p.applied.find(a=>a.invoiceId===v.id)||{}).amount||0)+'"></label>').join('')+'<label>Reason<input id="realloc-reason"></label><label><input type="checkbox" id="realloc-currency"> USD verified from receipt evidence</label><button class="btn" data-action="fin-reallocate-save" data-id="'+esc(p.id)+'">Preview</button>');};
-ACTIONS['fin-reallocate-save']=async el=>{const input={id:el.dataset.id,reason:document.getElementById('realloc-reason').value,confirmCurrency:document.getElementById('realloc-currency').checked,apply:Array.from(document.querySelectorAll('[data-realloc]')).filter(x=>Number(x.value)>0).map(x=>({invoiceId:x.dataset.realloc,amount:Number(x.value)}))};const p=await call('previewPaymentReallocation',input);if(!await ask({title:'Confirm reallocation',body:p.rows.map(r=>r.number+': '+r.before+' → '+r.after).join('; ')+'; credit '+p.unappliedBefore+' → '+p.unappliedAfter,ok:'Confirm'}))return;await busy(el,call('commitPaymentReallocation',Object.assign(input,{expected:p})));closeModal();await reloadCurrent();};
+async function financialPage(params) {
+  const [r, clients, notes] = await Promise.all([call('financialDashboard', { clientId: params.clientId || '' }), call('listClients'), call('listInvoiceAdjustments', {})]);
+  S.cache.financial = r; S.cache.finNotes = notes;
+  const manage = can('billing.manage'), bank = manage && can('confidential.view');
+  const waiting = notes.filter(a => a.status === 'Pending'), forMe = waiting.filter(a => !a.mine);
+  const aging = Object.keys(r.aging).map(cur => (Object.keys(r.aging).length > 1 ? '<h4 style="margin:14px 0 6px">' + esc(cur) + '</h4>' : '') + '<div class="stats">' +
+    FIN_BUCKETS.filter(([k]) => k !== 'unknown' || r.aging[cur].unknown > 0).map(([k, label, tone]) => '<div class="stat ' + (r.aging[cur][k] > 0 ? tone : '') + '"><b>' + esc(cMoney(r.aging[cur][k], cur)) + '</b><span>' + esc(label) + '</span></div>').join('') + '</div>').join('');
+  const exRows = r.exceptions.map(e => '<tr>' + finTd(chip(e.type, /Overdue|duplicate/i.test(e.type) ? 'bad' : 'warn')) + finTd(esc(e.clientName || '')) +
+    finTd(e.kind === 'invoice' ? 'Invoice <b>' + esc(e.number) + '</b>' + (e.days ? ' · ' + e.days + ' days past due' : '') : 'Payment ' + esc(fmtDate(e.date)) + (e.number ? ' · ' + esc(e.number) : '')) +
+    finTd(esc(cMoney(e.amount, e.currency || 'USD')), true) +
+    finTd('<div class="btns" style="justify-content:flex-end">' + (e.kind === 'invoice' ? '<button class="btn xs ghost" data-action="fin-inv-open" data-id="' + esc(e.id) + '">' + ic('eye') + 'Open</button>'
+      : e.type === 'Unapplied credit' && manage ? '<button class="btn xs ghost" data-action="fin-credit" data-id="' + esc(e.id) + '">Apply the credit</button>' : '') + '</div>') + '</tr>');
+  const invRows = r.invoices.map(v => {
+    const adjusted = Math.abs(v.effectiveTotal - v.total) > 0.004;
+    const menu = manage && ['Sent', 'Partially Paid', 'Paid'].includes(v.status) ? moreMenu('<button data-action="fin-note" data-id="' + esc(v.id) + '" data-type="Credit">Credit note…</button><button data-action="fin-note" data-id="' + esc(v.id) + '" data-type="Debit">Debit note…</button>') : '';
+    return '<tr>' + finTd('<a href="javascript:void 0" data-action="fin-inv-open" data-id="' + esc(v.id) + '"><b>' + esc(v.number) + '</b></a>') + finTd(esc(v.clientName) + (v.printedName ? '<br><small class="muted">printed as ' + esc(v.printedName) + '</small>' : '')) +
+      finTd(esc(fmtDate(v.issueDate))) + finTd(esc(cMoney(v.total, v.currency)), true) + finTd(adjusted ? '<b>' + esc(cMoney(v.effectiveTotal, v.currency)) + '</b>' : '', true) + finTd(esc(cMoney(v.balance, v.currency)), true) +
+      finTd(finInvStatus(v)) + finTd('<small class="muted">' + esc(v.evidence) + '</small>') + finTd(menu) + '</tr>';
+  });
+  const payRows = r.payments.map(p => {
+    const menu = (manage && p.status !== 'Void' && p.unapplied > 0 ? '<button data-action="fin-credit" data-id="' + esc(p.id) + '">Apply the credit to invoices…</button>' : '') +
+      (bank && p.status === 'Active' ? '<button data-action="fin-reallocate" data-id="' + esc(p.id) + '">Reallocate to other invoices…</button>' : '');
+    return '<tr>' + finTd(esc(fmtDate(p.date))) + finTd(esc(p.clientName)) + finTd(esc(p.reference || '')) +
+      finTd(p.applied.length ? p.applied.map(a => esc(a.number || '')).join(', ') : '') + finTd(esc(cMoney(p.amount, 'USD')), true) +
+      finTd(p.unapplied > 0 ? '<b style="color:var(--amber)">' + esc(cMoney(p.unapplied, 'USD')) + '</b>' : '', true) + finTd(chip(p.status, p.status === 'Void' ? '' : 'ok')) + finTd(menu ? moreMenu(menu) : '') + '</tr>';
+  });
+  const actions = '<button class="btn ghost" data-action="fin-export">' + ic('download') + 'Statement CSV</button> ' +
+    (manage ? '<button class="btn" data-action="fin-adjustments">' + ic('doc') + 'Credit / debit notes' + (waiting.length ? ' <span class="chip warn" style="margin-left:4px">' + waiting.length + '</span>' : '') + '</button> ' +
+      moreMenu('<button data-action="fin-audit">' + ic('download') + 'Export the audit trail (CSV)</button>' + (bank ? '<button data-action="fin-journal">' + ic('alert') + 'Interrupted operations…</button>' : '')) : '');
+  return head('Reconciliation', 'Accounts receivable as of ' + esc(fmtDate(r.asOf)) + ' · effective balances include approved credit and debit notes', actions) + clientTabs('reconciliation') +
+    (forMe.length ? '<div class="banner warn">' + ic('alert') + '<div><b>' + forMe.length + (forMe.length === 1 ? ' note waits' : ' notes wait') + ' for your approval</b> — ' + forMe.slice(0, 3).map(a => esc(a.number + ' · invoice ' + (a.invoiceNumber || '') + ' · ' + (a.signedAmount < 0 ? '−' : '+') + cMoney(Math.abs(a.signedAmount), a.currency))).join('; ') + (forMe.length > 3 ? '…' : '') +
+      ' <button class="btn xs" data-action="fin-adjustments">Review</button></div></div>' : '') +
+    '<div class="card"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">Aging</h3><select data-native="1" data-change="fin-client" style="max-width:320px"><option value="">All customers</option>' +
+      clients.map(c => '<option value="' + esc(c.id) + '"' + (params.clientId === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></div>' +
+      (aging || '<div class="empty">Nothing is owed.</div>') + '</div>' +
+    '<div class="card"><h3>Needs attention (' + r.exceptions.length + ')</h3>' + finTable(['Issue', 'Customer', 'Record', 'Amount', ''], exRows, 'Nothing needs attention — no overdue invoices, unapplied credits or possible duplicate payments.') +
+      '<div class="btns" style="margin-top:10px"><button class="btn ghost" data-action="fin-unbilled">' + ic('clock') + 'Approved hours not billed yet (this month)</button></div></div>' +
+    '<div class="card"><h3>Invoices (' + r.invoices.length + ')</h3>' + finTable(['Invoice', 'Customer', 'Date', 'Original', 'Adjusted', 'Balance', 'Status', 'Evidence', ''], invRows, 'No client invoices yet — make one from a client, or import your QuickBooks sales list (Sales tab).') + '</div>' +
+    '<div class="card"><h3>Payments received (' + r.payments.length + ')</h3><p class="hint">The currency of a payment is not recorded — confirm it from the deposit before reallocating or matching it to the bank.</p>' +
+      finTable(['Date', 'Customer', 'Reference', 'Paid invoices', 'Amount', 'Unapplied', 'Status', ''], payRows, 'No payments recorded yet.') + '</div>' +
+    '<div class="card"><h3>How customers pay</h3>' + finTable(['Customer', 'Outstanding', 'Invoices paid (with dates)', 'Average days late'],
+      r.scorecards.map(s => '<tr>' + finTd(esc(s.clientName)) + finTd(esc(cMoney(s.outstanding, s.currency)), true) + finTd(String(s.paidCount)) + finTd(s.averageDaysLate === null ? '' : esc(s.averageDaysLate.toFixed(1))) + '</tr>'), 'No invoices yet.') + '</div>';
+}
+CHANGES['fin-client'] = el => go('#app/clients?view=reconciliation' + (el.value ? '&clientId=' + encodeURIComponent(el.value) : ''));
 
-ACTIONS['fin-journal']=async()=>{const rows=await call('financialJournal');openModal('Interrupted financial journals',rows.filter(j=>j.status==='Pending').map(j=>'<p>'+esc(j.id)+' · '+esc(j.createdBy)+' <button class="btn ghost" data-action="fin-journal-review" data-id="'+esc(j.id)+'">Review</button></p>').join('')||'<p>No pending journals.</p>');};
-ACTIONS['fin-journal-review']=async el=>{const p=await call('previewJournalRecovery',{id:el.dataset.id});if(!p.unchanged){openModal('Manual recovery required','<p>Financial records differ from original snapshots. Do not cancel this journal.</p>');return;}openModal('Independent review','<p>Original snapshots still match. Only a different authorized reviewer can cancel this unwritten operation.</p><label>Reason<input id="journal-reason"></label><button class="btn" data-action="fin-journal-cancel" data-id="'+esc(p.id)+'" data-hash="'+esc(p.hash)+'">Cancel unwritten operation</button>');};
-ACTIONS['fin-journal-cancel']=async el=>{await busy(el,call('resolveUnwrittenJournal',{id:el.dataset.id,hash:el.dataset.hash,reason:document.getElementById('journal-reason').value}));closeModal();await reloadCurrent();};
-async function bankPage(){const r=await call('bankDashboard');S.cache.bank=r;const w=can('billing.manage');return head('Bank reconciliation','Evidence ledger · matching does not post cash',w?'<button class="btn" data-action="bank-account">Add account</button> <button class="btn ghost" data-action="bank-import">Import statement</button> <button class="btn ghost" data-action="bank-verify-statement">Verify statement</button>':'')+clientTabs('bank')+'<div class="stats">'+[['Accounts',r.accounts.length],['Transactions',r.transactions.length],['Unmatched / partial',r.transactions.filter(t=>t.remaining>0).length]].map(x=>'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('')+'</div><div class="card"><h3>Bank transactions</h3><div class="tblwrap"><table class="tbl"><thead><tr><th>Date</th><th>Account</th><th>Description</th><th>Amount</th><th>Unmatched</th><th>Exact amount candidates</th><th></th></tr></thead><tbody>'+r.transactions.map(t=>'<tr><td>'+esc(t.date)+'</td><td>'+esc((r.accounts.find(a=>a.id===t.accountId)||{}).name||'Unknown')+'</td><td>'+esc(t.description)+'</td><td>'+esc(cMoney(t.amount,t.currency))+'</td><td>'+esc(cMoney(t.remaining,t.currency))+'</td><td>'+t.candidates.length+'</td><td>'+(w&&t.remaining>0?'<button class="btn xs" data-action="bank-match" data-id="'+esc(t.id)+'">Match</button>':'')+'</td></tr>').join('')+'</tbody></table></div></div><div class="card"><h3>Match history</h3>'+r.matches.map(m=>'<p>'+esc(m.type+' · '+m.amount+' · '+m.status)+' '+(w&&m.status==='Active'?'<button class="btn xs ghost" data-action="bank-void" data-id="'+esc(m.id)+'">Reverse match</button>':'')+'</p>').join('')+'</div>';}
-ACTIONS['bank-account']=()=>openModal('Add bank account','<p>Use an alias, not an account number.</p><label>Alias<input id="bank-name"></label><label>Currency<input id="bank-currency" value="USD" maxlength="3"></label><button class="btn" data-action="bank-account-save">Save</button>');
-ACTIONS['bank-account-save']=async el=>{await busy(el,call('saveBankAccount',{name:document.getElementById('bank-name').value,currency:document.getElementById('bank-currency').value}));closeModal();await reloadCurrent();};
-ACTIONS['bank-import']=()=>openModal('Import statement','<p>CSV or single-sheet XLSX: Date, Amount, Description, Reference, Currency. Signed amounts; deposits positive. OFX supported. Review every row against original.</p><select id="bank-acct">'+S.cache.bank.accounts.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name+' · '+a.currency)+'</option>').join('')+'</select><input id="bank-file" type="file" accept=".csv,.xlsx,.ofx,.pdf"><label><input id="bank-ai" type="checkbox"> I authorize sending this PDF to configured AI providers</label><button class="btn" data-action="bank-preview">Preview</button>');
-ACTIONS['bank-preview']=async el=>{const f=document.getElementById('bank-file').files[0];if(!f||f.size>5*1024*1024)throw new Error('Choose a file under 5 MB.');const accountId=document.getElementById('bank-acct').value,aiConsent=document.getElementById('bank-ai').checked;const p=await busy(el,call('previewBankImport',{accountId,file:await readFile(f),aiConsent}));S.cache.bankPreview={accountId,rows:p.rows,token:p.token};openModal('Review import','<p>Verify account, dates, amounts and completeness. Duplicate candidates are skipped; review identical legitimate transactions separately.</p><div class="tblwrap"><table class="tbl">'+p.rows.map(r=>'<tr><td>'+esc(r.date)+'</td><td>'+esc(r.description)+'</td><td>'+esc(r.amount)+'</td><td>'+esc(r.duplicate?'Duplicate candidate':'New')+'</td></tr>').join('')+'</table></div><button class="btn" data-action="bank-commit">Confirm import</button>');};
-ACTIONS['bank-commit']=async el=>{await busy(el,call('commitBankImport',S.cache.bankPreview));closeModal();await reloadCurrent();};
-ACTIONS['bank-match']=el=>{const t=S.cache.bank.transactions.find(x=>x.id===el.dataset.id);const targets=S.cache.bank.targets.filter(x=>x.currency===t.currency&&(t.amount>0)===(x.type==='Receipt'));openModal('Match existing payment','<p>Remaining: '+esc(cMoney(t.remaining,t.currency))+'</p><select id="bank-target">'+targets.map(x=>'<option value="'+esc(x.type+'|'+x.id)+'">'+esc(x.label+' · '+x.date+' · '+x.amount)+'</option>').join('')+'</select><label>Amount<input id="bank-amount" type="number" step="0.01" value="'+t.remaining+'"></label><label><input id="bank-confirm" type="checkbox"> Receipt currency verified from evidence</label><button class="btn" data-action="bank-match-preview" data-id="'+esc(t.id)+'">Preview match</button>');};
-ACTIONS['bank-match-preview']=async el=>{const [type,targetId]=document.getElementById('bank-target').value.split('|');const input={transactionId:el.dataset.id,type,targetId,amount:Number(document.getElementById('bank-amount').value),confirmCurrency:document.getElementById('bank-confirm').checked};const p=await call('previewBankMatch',input);if(!await ask({title:'Confirm match',body:'Bank remaining '+p.bankBefore+' → '+p.bankAfter+'; payment remaining '+p.targetBefore+' → '+p.targetAfter+'. No cash posted.',ok:'Confirm'}))return;await busy(el,call('commitBankMatch',Object.assign(input,{expected:p})));closeModal();await reloadCurrent();};
-ACTIONS['bank-void']=el=>openModal('Reverse evidence match','<label>Reason<input id="bank-reason"></label><button class="btn" data-action="bank-void-confirm" data-id="'+esc(el.dataset.id)+'">Reverse</button>');
-ACTIONS['bank-void-confirm']=async el=>{await busy(el,call('voidBankMatch',{id:el.dataset.id,reason:document.getElementById('bank-reason').value}));closeModal();await reloadCurrent();};
-ACTIONS['bank-verify-statement']=()=>{const accounts=S.cache.bank.accounts;openModal('Verify statement totals','<label>Account<select id="verify-account">'+accounts.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join('')+'</select></label>'+['from','to','opening','closing','count'].map(k=>'<label>'+esc(k)+'<input id="verify-'+k+'" type="'+(['from','to'].includes(k)?'date':'number')+'" step="any"></label>').join('')+'<button class="btn" data-action="bank-verify-run">Verify</button>');};
-ACTIONS['bank-verify-run']=async()=>{const input={accountId:document.getElementById('verify-account').value};['from','to','opening','closing','count'].forEach(k=>input[k]=document.getElementById('verify-'+k).value);const r=await call('verifyBankStatement',input);openModal('Statement verification','<p>'+esc(r.balanced?'Balance and count agree':'Discrepancy detected')+'</p><p>Net: '+esc(r.net)+' · Difference: '+esc(r.difference)+' · Rows: '+esc(r.actualCount)+' / '+esc(r.expectedCount)+'</p><p>'+esc(r.warning)+'</p>');};
+ACTIONS['fin-inv-open'] = async el => {
+  if (!cinvFind(el.dataset.id)) S.cache.cinvList = await call('listClientInvoices', {});
+  if (!cinvFind(el.dataset.id)) return toast('That invoice is not in the latest 500 — open it from Sales.', 'bad');
+  ACTIONS['cinv-view'](el);
+};
+
+function finCsv(rows) {
+  return rows.map(row => row.map(v => '"' + String(v === null || v === undefined ? '' : v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"').join(',')).join('\r\n');
+}
+ACTIONS['fin-export'] = () => {
+  const r = S.cache.financial;
+  download('customer-statement-' + r.asOf + '.csv', finCsv([
+    ['Type', 'Customer', 'Number', 'Date', 'Due', 'Currency', 'Amount', 'Net adjustment', 'Effective total', 'Balance or unapplied', 'Status', 'Days overdue', 'Days paid late', 'Evidence'],
+    ...r.invoices.map(v => ['Invoice', v.clientName, v.number, v.issueDate, v.dueDate, v.currency, v.total, v.adjustmentTotal, v.effectiveTotal, v.balance, v.status, v.daysOverdue, v.daysPaidLate, v.evidence]),
+    ...r.payments.map(p => ['Receipt', p.clientName, p.reference, p.date, '', 'Unknown', p.amount, '', '', p.unapplied, p.status, '', '', ''])
+  ]), 'text/csv');
+};
+ACTIONS['fin-audit'] = async () => {
+  const r = await call('financialAuditHistory');
+  download('financial-audit.csv', finCsv([['Date', 'Actor', 'Action', 'Detail'], ...r.map(a => [a.date, a.actor, a.action, a.detail])]), 'text/csv');
+};
+
+ACTIONS['fin-credit'] = el => {
+  const p = S.cache.financial.payments.find(x => x.id === el.dataset.id); if (!p) return;
+  const open = S.cache.financial.invoices.filter(v => v.balance > 0 && v.clientId === p.clientId && v.currency === 'USD').sort((a, b) => String(a.issueDate).localeCompare(String(b.issueDate)));
+  let left = p.unapplied;
+  openModal('Apply ' + cMoney(p.unapplied, 'USD') + ' credit · ' + p.clientName,
+    '<p class="muted">From the payment of ' + esc(fmtDate(p.date)) + (p.reference ? ' (' + esc(p.reference) + ')' : '') + '. Filled in oldest invoice first — change any amount. Nothing new is received; the credit is spent.</p>' +
+    (open.length ? '<div class="tblwrap"><table class="tbl"><thead><tr><th>Invoice</th><th>Date</th><th class="num">Balance</th><th class="num">Apply</th></tr></thead><tbody>' + open.map(v => {
+      const take = Math.min(left, v.balance); left = Math.round((left - take) * 100) / 100;
+      return '<tr><td><b>' + esc(v.number) + '</b></td><td>' + esc(fmtDate(v.issueDate)) + '</td><td class="num">' + esc(cMoney(v.balance, v.currency)) + '</td><td class="num"><input type="number" min="0" max="' + v.balance + '" step="0.01" style="width:120px" data-fin-invoice="' + esc(v.id) + '" value="' + (take > 0 ? take.toFixed(2) : '') + '"></td></tr>';
+    }).join('') + '</tbody></table></div><div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button><button class="btn" data-action="fin-credit-apply" data-id="' + esc(p.id) + '">' + ic('check') + 'Check and apply</button></div>'
+      : '<div class="empty">' + esc(p.clientName) + ' has no open invoices to apply it to.</div>'), true);
+};
+ACTIONS['fin-credit-apply'] = async el => {
+  const input = { id: el.dataset.id, apply: Array.from(document.querySelectorAll('[data-fin-invoice]')).filter(x => Number(x.value) > 0).map(x => ({ invoiceId: x.dataset.finInvoice, amount: Number(x.value) })) };
+  const p = await call('previewCreditAllocation', input);
+  if (!await ask({ title: 'Apply the credit?', body: p.rows.map(x => 'Invoice ' + x.number + ': balance ' + cMoney(x.before, x.currency) + ' → ' + cMoney(x.after, x.currency)).join('\n') + '\nCredit left: ' + cMoney(p.before, 'USD') + ' → ' + cMoney(p.after, 'USD'), ok: 'Apply', icon: 'check' })) return;
+  await busy(el, call('allocateClientCredit', Object.assign(input, { expectedUnapplied: p.before, expectedRows: p.rows })));
+  closeModal(); toast('Credit applied'); await reloadCurrent();
+};
+
+ACTIONS['fin-unbilled'] = async el => {
+  const day = S.cache.financial.asOf, from = day.slice(0, 7) + '-01';
+  const rows = await busy(el, call('financialUnbilled', { from: from, to: day }));
+  openModal('Approved hours not billed yet · ' + fmtDate(from) + ' – ' + fmtDate(day),
+    '<p class="muted">Approved hours on days no invoice covers (drafts count as covered). A starting point for billing — check before invoicing.</p>' +
+    finTable(['Person', 'Client', 'Hours', 'Check'], rows.map(r => '<tr>' + finTd('<a href="#app/employee/' + esc(r.employeeId) + '/timesheets">' + esc(r.employeeName || r.employeeId) + '</a>') + finTd(esc(r.clientName)) +
+      finTd(r.candidateHours === null ? chip('Review', 'warn') : esc(r.candidateHours + ' h'), true) + finTd(r.review.length ? '<small>' + r.review.map(esc).join('<br>') + '</small>' : '') + '</tr>'), 'Every approved hour this month is on an invoice.') +
+    '<div class="foot-btns"><button type="button" class="btn" data-action="close-modal">Close</button></div>', true);
+};
+
+ACTIONS['fin-reallocate'] = el => {
+  const p = S.cache.financial.payments.find(x => x.id === el.dataset.id); if (!p) return;
+  const rows = S.cache.financial.invoices.filter(v => v.clientId === p.clientId && ['Sent', 'Partially Paid', 'Paid'].includes(v.status));
+  openModal('Reallocate the payment of ' + fmtDate(p.date) + ' · ' + cMoney(p.amount, 'USD'),
+    '<p class="muted">Enter the final amount for each invoice. Anything not allocated stays as credit. The payment, its date and its bank match stay as they are.</p>' +
+    '<div class="tblwrap"><table class="tbl"><thead><tr><th>Invoice</th><th class="num">Balance</th><th class="num">From this payment</th></tr></thead><tbody>' + rows.map(v => '<tr><td><b>' + esc(v.number) + '</b> <small class="muted">' + esc(fmtDate(v.issueDate)) + '</small></td><td class="num">' + esc(cMoney(v.balance, v.currency)) +
+      '</td><td class="num"><input type="number" min="0" step="0.01" style="width:120px" data-realloc="' + esc(v.id) + '" value="' + esc((p.applied.find(a => a.invoiceId === v.id) || {}).amount || '') + '"></td></tr>').join('') + '</tbody></table></div>' +
+    field('Reason', '<input id="realloc-reason" maxlength="300" placeholder="Applied to the wrong invoice">') +
+    '<label class="check"><input type="checkbox" id="realloc-currency"> I checked the payment was in US dollars (deposit / remittance)</label>' +
+    '<div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button><button class="btn" data-action="fin-reallocate-save" data-id="' + esc(p.id) + '">Check the change</button></div>', true);
+};
+ACTIONS['fin-reallocate-save'] = async el => {
+  const input = { id: el.dataset.id, reason: document.getElementById('realloc-reason').value, confirmCurrency: document.getElementById('realloc-currency').checked,
+    apply: Array.from(document.querySelectorAll('[data-realloc]')).filter(x => Number(x.value) > 0).map(x => ({ invoiceId: x.dataset.realloc, amount: Number(x.value) })) };
+  const p = await call('previewPaymentReallocation', input);
+  if (!await ask({ title: 'Reallocate the payment?', body: p.rows.map(r => 'Invoice ' + r.number + ': ' + cMoney(r.before, 'USD') + ' → ' + cMoney(r.after, 'USD') + ' (balance ' + cMoney(r.balanceAfter, 'USD') + ')').join('\n') + '\nCredit: ' + cMoney(p.unappliedBefore, 'USD') + ' → ' + cMoney(p.unappliedAfter, 'USD'), ok: 'Reallocate', tone: 'warn' })) return;
+  await busy(el, call('commitPaymentReallocation', Object.assign(input, { expected: p })));
+  closeModal(); toast('Payment reallocated'); await reloadCurrent();
+};
+
+ACTIONS['fin-journal'] = async () => {
+  const rows = (await call('financialJournal')).filter(j => j.status === 'Pending');
+  openModal('Interrupted operations', rows.length ? '<p class="muted">A reallocation started but did not finish. While one is open, other corrections wait. Someone other than the person who started it reviews it.</p>' +
+    finTable(['Started', 'By', 'Type', ''], rows.map(j => '<tr>' + finTd(esc(fmtDate(j.createdAt))) + finTd(esc(j.createdBy)) + finTd(esc(j.type)) + finTd('<button class="btn xs ghost" data-action="fin-journal-review" data-id="' + esc(j.id) + '">Review</button>') + '</tr>'), '')
+    : '<div class="empty">' + ic('check') + '<p>Nothing was interrupted.</p></div><div class="foot-btns"><button type="button" class="btn" data-action="close-modal">Close</button></div>');
+};
+ACTIONS['fin-journal-review'] = async el => {
+  const p = await call('previewJournalRecovery', { id: el.dataset.id });
+  if (!p.unchanged) return openModal('Manual recovery needed', '<div class="banner bad">' + ic('alert') + '<div>The payment or invoices changed after this operation started, so it cannot simply be cancelled. Compare them with the audit log and correct them by hand.</div></div><div class="foot-btns"><button type="button" class="btn" data-action="close-modal">Close</button></div>');
+  openModal('Cancel the unwritten operation', '<p>Nothing from this operation was written — the payment and invoices are exactly as they were. Cancelling it lets corrections continue.</p>' + field('Reason', '<input id="journal-reason" maxlength="300">') +
+    '<div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Back</button><button class="btn" data-action="fin-journal-cancel" data-id="' + esc(p.id) + '" data-hash="' + esc(p.hash) + '">Cancel the operation</button></div>');
+};
+ACTIONS['fin-journal-cancel'] = async el => {
+  await busy(el, call('resolveUnwrittenJournal', { id: el.dataset.id, hash: el.dataset.hash, reason: document.getElementById('journal-reason').value }));
+  closeModal(); await reloadCurrent();
+};
+
+const FIN_NOTE_KIND = { Credit: 'Credit note', Debit: 'Debit note', Reversal: 'Reversal' };
+const finNoteKey = () => 'ui-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+ACTIONS['fin-note'] = el => {
+  const inv = S.cache.financial.invoices.filter(v => ['Sent', 'Partially Paid', 'Paid'].includes(v.status)), type = el.dataset.type || 'Credit';
+  if (!inv.length) return toast('Credit and debit notes go on issued invoices — there are none yet.', 'bad');
+  const pick = el.dataset.id || (inv.find(v => v.balance > 0) || inv[0]).id;
+  openModal('New credit or debit note', '<div class="grid g2">' +
+    field('Invoice', '<select id="adj-invoice" data-native="1" data-change="fin-note-inv">' + inv.map(v => '<option value="' + esc(v.id) + '"' + (v.id === pick ? ' selected' : '') + '>' + esc(v.number + ' · ' + v.clientName + ' · balance ' + cMoney(v.balance, v.currency)) + '</option>').join('') + '</select>') +
+    field('Kind', '<select id="adj-type" data-native="1" data-change="fin-note-inv"><option value="Credit"' + (type === 'Credit' ? ' selected' : '') + '>Credit note — lowers what is owed</option><option value="Debit"' + (type === 'Debit' ? ' selected' : '') + '>Debit note — adds to what is owed</option></select>') + '</div>' +
+    '<div class="grid g2">' + field('Amount', '<input id="adj-amount" type="number" min="0.01" step="0.01">', '', '') + '<div id="adj-hint" class="hint" style="align-self:end"></div></div>' +
+    field('Reason (printed in the audit log, not on the invoice)', '<input id="adj-reason" maxlength="300" placeholder="Discount agreed for October hours">') +
+    '<input type="hidden" id="adj-key" value="' + finNoteKey() + '">' +
+    '<p class="hint">The invoice itself is not changed. The note is numbered (CN-0001, DN-0001), printed on the invoice and counts once someone else approves it.</p>' +
+    '<div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button><button class="btn" data-action="fin-adj-propose">' + ic('send') + 'Send for approval</button></div>');
+  CHANGES['fin-note-inv']();
+};
+CHANGES['fin-note-inv'] = () => {
+  const v = S.cache.financial.invoices.find(x => x.id === (document.getElementById('adj-invoice') || {}).value), h = document.getElementById('adj-hint'); if (!v || !h) return;
+  const paid = Math.round((v.effectiveTotal - v.balance) * 100) / 100;
+  h.textContent = document.getElementById('adj-type').value === 'Credit' ? 'At most ' + cMoney(Math.max(0, v.effectiveTotal - paid), v.currency) + ' — a credit cannot go below the ' + cMoney(paid, v.currency) + ' already paid.' : 'Now ' + cMoney(v.effectiveTotal, v.currency) + ' in total.';
+};
+ACTIONS['fin-adj-propose'] = async el => {
+  const val = id => document.getElementById(id).value;
+  const r = await busy(el, call('proposeInvoiceAdjustment', { invoiceId: val('adj-invoice'), type: val('adj-type'), amount: Number(val('adj-amount')), key: val('adj-key'), reason: val('adj-reason') }));
+  closeModal(); toast(r.number + ' sent for approval — someone else who manages billing approves it'); await reloadCurrent();
+};
+ACTIONS['fin-adjustments'] = async () => {
+  const rows = await call('listInvoiceAdjustments', {}); S.cache.finNotes = rows;
+  const reversed = new Set(rows.filter(a => a.type === 'Reversal' && a.status !== 'Rejected').map(a => a.originalId));
+  openModal('Credit and debit notes', '<div class="btns" style="margin-bottom:12px"><button class="btn" data-action="fin-note" data-type="Credit">' + ic('plus') + 'Credit note</button><button class="btn ghost" data-action="fin-note" data-type="Debit">' + ic('plus') + 'Debit note</button></div>' +
+    finTable(['Note', 'Invoice', 'Customer', 'Amount', 'Status', 'Proposed · reviewed', ''], rows.map(a => '<tr>' + finTd('<b>' + esc(a.number) + '</b><br><small class="muted">' + esc(FIN_NOTE_KIND[a.type] || a.type) + '</small>') + finTd(esc(a.invoiceNumber || '')) + finTd(esc(a.clientName || '')) +
+      finTd('<b>' + (a.signedAmount < 0 ? '−' : '+') + esc(cMoney(Math.abs(a.signedAmount), a.currency)) + '</b>', true) +
+      finTd(chip(a.status, a.status === 'Approved' ? 'ok' : a.status === 'Rejected' ? 'bad' : 'warn') + '<br><small class="muted">' + esc(a.reason || '') + '</small>') +
+      finTd('<small>' + esc(a.createdBy || '') + ' · ' + esc(fmtDate(a.createdAt)) + (a.reviewedBy ? '<br>' + esc(a.reviewedBy) + ' · ' + esc(fmtDate(a.reviewedAt)) : '') + '</small>') +
+      finTd(a.status === 'Pending' ? (a.mine ? '<small class="muted">Waiting for someone else</small>' : '<button class="btn xs" data-action="fin-adj-review" data-id="' + esc(a.id) + '">Review</button>')
+        : a.status === 'Approved' && a.type !== 'Reversal' && !reversed.has(a.id) ? '<button class="btn xs ghost" data-action="fin-adj-reverse" data-id="' + esc(a.id) + '">Reverse</button>' : '') + '</tr>'),
+      'No credit or debit notes yet.') + '<div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Close</button></div>', 'x');
+};
+ACTIONS['fin-adj-review'] = el => {
+  const a = (S.cache.finNotes || []).find(x => x.id === el.dataset.id); if (!a) return;
+  openModal('Review ' + a.number, '<table class="tbl"><tbody>' + [['Kind', FIN_NOTE_KIND[a.type] || a.type], ['Invoice', (a.invoiceNumber || '') + ' · ' + (a.clientName || '')], ['Amount', (a.signedAmount < 0 ? '−' : '+') + cMoney(Math.abs(a.signedAmount), a.currency)],
+    ['Balance', a.balance === undefined ? '' : cMoney(a.balance, a.currency) + ' → ' + cMoney(a.balanceAfter, a.currency)], ['Reason', a.reason], ['Proposed by', a.createdBy + ' · ' + fmtDate(a.createdAt)]].map(([k, v]) => '<tr><th style="width:140px">' + esc(k) + '</th><td>' + esc(v) + '</td></tr>').join('') + '</tbody></table>' +
+    field('Your reason', '<input id="adj-review-reason" maxlength="300" placeholder="Matches the agreed discount">') +
+    '<div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button><button class="btn red" data-action="fin-adj-decide" data-decision="Rejected" data-id="' + esc(a.id) + '">' + ic('x') + 'Reject</button><button class="btn" data-action="fin-adj-decide" data-decision="Approved" data-id="' + esc(a.id) + '">' + ic('check') + 'Approve</button></div>');
+};
+ACTIONS['fin-adj-decide'] = async el => {
+  await busy(el, call('decideInvoiceAdjustment', { id: el.dataset.id, decision: el.dataset.decision, reason: document.getElementById('adj-review-reason').value }));
+  closeModal(); toast(el.dataset.decision === 'Approved' ? 'Approved — the balance is updated' : 'Rejected'); await reloadCurrent();
+};
+ACTIONS['fin-adj-reverse'] = async el => {
+  const a = (S.cache.finNotes || []).find(x => x.id === el.dataset.id); if (!a) return;
+  const why = await ask({ title: 'Reverse ' + a.number + '?', body: 'A reversal note undoes its ' + cMoney(Math.abs(a.signedAmount), a.currency) + ' on invoice ' + (a.invoiceNumber || '') + ' once someone else approves it. The original note stays on file.', input: { label: 'Reason', required: true }, ok: 'Send for approval', tone: 'warn' });
+  if (!why) return;
+  const r = await call('proposeInvoiceAdjustment', { invoiceId: a.invoiceId, type: 'Reversal', originalId: a.id, key: finNoteKey(), reason: why });
+  toast(r.number + ' sent for approval'); await ACTIONS['fin-adjustments']();
+};
+const BANK_CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'INR', 'AUD', 'NZD', 'CHF'];
+function bankTxLabel(t) { return fmtDate(t.date) + ' · ' + (t.description || '') + ' · ' + cMoney(t.amount, t.currency); }
+async function bankPage(params) {
+  params = params || {};
+  const r = await call('bankDashboard'); S.cache.bank = r;
+  const w = can('billing.manage'), show = params.show || 'all', acct = params.account || '';
+  const accName = id => (r.accounts.find(a => a.id === id) || {}).name || 'Unknown account';
+  const open = r.transactions.filter(t => t.remaining > 0), matched = r.matches.filter(m => m.status === 'Active');
+  let list = r.transactions.filter(t => (!acct || t.accountId === acct) && (show === 'all' || (show === 'open' ? t.remaining > 0 : t.remaining === 0)));
+  list = list.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const sumOpen = cur => open.filter(t => t.currency === cur).reduce((s, t) => s + t.remaining, 0);
+  const curs = Array.from(new Set(open.map(t => t.currency)));
+  const tiles = [['', r.accounts.length, 'Bank account' + (r.accounts.length === 1 ? '' : 's')], ['', r.transactions.length, 'Statement lines'],
+    [open.length ? 'warn' : 'ok', open.length, 'Not matched yet' + (curs.length ? ' · ' + curs.map(c => cMoney(sumOpen(c), c)).join(' · ') : '')], ['', matched.length, 'Matches']];
+  const target = m => (r.targets.find(x => x.id === m.targetId && x.type === m.type) || {});
+  const txRows = list.map(t => {
+    const c = t.candidates.length;
+    return '<tr><td>' + esc(fmtDate(t.date)) + '</td><td>' + esc(accName(t.accountId)) + '</td><td>' + esc(t.description || '') + (t.reference ? '<br><small class="muted">Ref ' + esc(t.reference) + '</small>' : '') + '</td>' +
+      '<td class="num"><b style="color:var(' + (t.amount > 0 ? '--green' : '--ink') + ')">' + (t.amount > 0 ? '+' : '−') + esc(cMoney(Math.abs(t.amount), t.currency)) + '</b></td>' +
+      '<td class="num">' + (t.remaining > 0 ? esc(cMoney(t.remaining, t.currency)) : chip('Matched', 'ok')) + '</td>' +
+      '<td>' + (t.remaining > 0 && c ? chip(c + ' exact amount', 'teal') : '') + '</td>' +
+      '<td class="num">' + (w && t.remaining > 0 ? '<button class="btn xs' + (c ? '' : ' ghost') + '" data-action="bank-match" data-id="' + esc(t.id) + '">Match</button>' : '') + '</td></tr>';
+  });
+  const mRows = r.matches.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map(m => {
+    const t = r.transactions.find(x => x.id === m.transactionId), g = target(m);
+    return '<tr><td>' + esc(fmtDate(m.createdAt)) + '</td><td>' + (t ? esc(bankTxLabel(t)) : '<span class="muted">—</span>') + '</td><td>' + esc((m.type === 'Receipt' ? 'Payment received · ' : 'Contractor invoice · ') + (g.label || '')) + (g.date ? ' · ' + esc(fmtDate(g.date)) : '') + '</td>' +
+      '<td class="num">' + esc(cMoney(m.amount, t ? t.currency : 'USD')) + '</td><td>' + chip(m.status, m.status === 'Active' ? 'ok' : '') + (m.voidReason ? '<br><small class="muted">' + esc(m.voidReason) + '</small>' : '') + '</td>' +
+      '<td class="num">' + (w && m.status === 'Active' ? '<button class="btn xs ghost" data-action="bank-void" data-id="' + esc(m.id) + '">Undo</button>' : '') + '</td></tr>';
+  });
+  const filters = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px"><select data-native="1" data-change="bank-filter" id="bank-show" style="max-width:220px"><option value="all"' + (show === 'all' ? ' selected' : '') + '>All lines</option><option value="open"' + (show === 'open' ? ' selected' : '') + '>Not matched</option><option value="done"' + (show === 'done' ? ' selected' : '') + '>Matched</option></select>' +
+    (r.accounts.length > 1 ? '<select data-native="1" data-change="bank-filter" id="bank-acc" style="max-width:260px"><option value="">All accounts</option>' + r.accounts.map(a => '<option value="' + esc(a.id) + '"' + (acct === a.id ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select>' : '') + '</div>';
+  return head('Bank reconciliation', 'Statement lines matched to the payments recorded in IntelliEmp · a match is evidence only — it records no money',
+    w ? (r.accounts.length ? '<button class="btn" data-action="bank-import">' + ic('upload') + 'Import a statement</button> ' : '') + '<button class="btn ghost" data-action="bank-account">' + ic('plus') + 'Bank account</button> ' + (r.accounts.length ? '<button class="btn ghost" data-action="bank-verify-statement">' + ic('check') + 'Check statement totals</button>' : '') : '') +
+    clientTabs('bank') +
+    (!r.accounts.length ? '<div class="card"><div class="empty">' + ic('building') + '<p><b>Start with a bank account.</b> Give it a name you recognise (e.g. "Operating checking ··1234") — never the full account number. Then import its statement (CSV, Excel, OFX/QFX, or a PDF read by AI) and match the deposits to the payments received.</p>' +
+      (w ? '<button class="btn" data-action="bank-account">' + ic('plus') + 'Add a bank account</button>' : '') + '</div></div>' :
+    '<div class="stats">' + tiles.map(x => '<div class="stat ' + x[0] + '"><b>' + esc(x[1]) + '</b><span>' + esc(x[2]) + '</span></div>').join('') + '</div>' +
+    '<div class="card"><h3>Statement lines</h3>' + filters + (txRows.length ? '<div class="tblwrap"><table class="tbl"><thead><tr><th>Date</th><th>Account</th><th>Description</th><th class="num">Amount</th><th class="num">Not matched</th><th>Suggested</th><th></th></tr></thead><tbody>' + txRows.join('') + '</tbody></table></div>'
+      : '<div class="empty">' + (r.transactions.length ? 'No lines match these filters.' : 'No statement imported yet — choose Import a statement.') + '</div>') + '</div>' +
+    '<div class="card"><h3>Matches</h3>' + (mRows.length ? '<div class="tblwrap"><table class="tbl"><thead><tr><th>Matched on</th><th>Statement line</th><th>Matched to</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody>' + mRows.join('') + '</tbody></table></div>' : '<div class="empty">Nothing matched yet.</div>') + '</div>');
+}
+CHANGES['bank-filter'] = () => {
+  const s = (document.getElementById('bank-show') || {}).value || 'all', a = (document.getElementById('bank-acc') || {}).value || '';
+  go('#app/clients?view=bank' + (s !== 'all' ? '&show=' + s : '') + (a ? '&account=' + encodeURIComponent(a) : ''));
+};
+
+ACTIONS['bank-account'] = () => openModal('Add a bank account', '<p class="muted">A name only — never the account number. It labels the statements you import.</p><div class="grid g2">' +
+  field('Name', '<input id="bank-name" maxlength="100" placeholder="Operating checking ··1234">') + field('Currency', '<select id="bank-currency" data-native="1">' + BANK_CURRENCIES.map(c => '<option>' + c + '</option>').join('') + '</select>') + '</div>' +
+  '<div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button><button class="btn" data-action="bank-account-save">' + ic('check') + 'Add</button></div>');
+ACTIONS['bank-account-save'] = async el => {
+  await busy(el, call('saveBankAccount', { name: document.getElementById('bank-name').value, currency: document.getElementById('bank-currency').value }));
+  closeModal(); toast('Bank account added'); await reloadCurrent();
+};
+
+ACTIONS['bank-import'] = () => openModal('Import a bank statement',
+  '<div class="grid g2">' + field('Account', '<select id="bank-acct" data-native="1">' + S.cache.bank.accounts.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name + ' · ' + a.currency) + '</option>').join('') + '</select>') +
+  field('Statement file', '<input id="bank-file" type="file" accept=".csv,.xlsx,.ofx,.qfx,.pdf">') + '</div>' +
+  '<p class="hint">Download it from online banking: <b>CSV</b> or <b>Excel</b> (one sheet) with a date and an amount — or debit and credit — column (Chase, Bank of America, Wells Fargo and QuickBooks layouts are understood; $ signs, commas and (negatives) are fine), or <b>OFX / QFX</b> (Quicken / Money). Lines already imported are skipped. Nothing is saved until you confirm.</p>' +
+  '<label class="check"><input id="bank-ai" type="checkbox"> For a <b>PDF</b> statement: I allow sending it to the AI provider to read the lines (check every line against the PDF)</label>' +
+  '<div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button><button class="btn" data-action="bank-preview">' + ic('eye') + 'Read the statement</button></div>');
+ACTIONS['bank-preview'] = async el => {
+  const f = document.getElementById('bank-file').files[0];
+  if (!f) throw new Error('Choose the statement file.');
+  if (f.size > 5 * 1024 * 1024) throw new Error('Choose a file under 5 MB.');
+  const accountId = document.getElementById('bank-acct').value, aiConsent = document.getElementById('bank-ai').checked;
+  const file = await readFile(f); if (/\.qfx$/i.test(file.name)) file.name = file.name.replace(/\.qfx$/i, '.ofx');   // QFX is OFX with a Quicken header
+  const p = await busy(el, call('previewBankImport', { accountId, file, aiConsent }));
+  S.cache.bankPreview = { accountId, rows: p.rows, token: p.token };
+  const acc = S.cache.bank.accounts.find(a => a.id === accountId) || {}, cur = acc.currency || 'USD', fresh = p.rows.filter(r => !r.duplicate), dup = p.rows.length - fresh.length;
+  const inSum = fresh.filter(r => r.amount > 0).reduce((s, r) => s + r.amount, 0), outSum = fresh.filter(r => r.amount < 0).reduce((s, r) => s - r.amount, 0);
+  const dates = p.rows.map(r => r.date).sort();
+  openModal('Check the statement lines · ' + (acc.name || ''), '<div class="stats"><div class="stat ok"><b>' + fresh.length + '</b><span>New lines</span></div><div class="stat"><b>' + dup + '</b><span>Already imported (skipped)</span></div>' +
+    '<div class="stat"><b>' + esc(cMoney(inSum, cur)) + '</b><span>In</span></div><div class="stat"><b>' + esc(cMoney(outSum, cur)) + '</b><span>Out</span></div></div>' +
+    (dates.length ? '<p class="muted">' + esc(fmtDate(dates[0])) + ' – ' + esc(fmtDate(dates[dates.length - 1])) + '. Compare with the statement — the count and totals should agree with it.</p>' : '') +
+    '<div class="tblwrap" style="max-height:380px;overflow:auto"><table class="tbl"><thead><tr><th>Date</th><th>Description</th><th>Reference</th><th class="num">Amount</th><th></th></tr></thead><tbody>' + p.rows.map(r => '<tr' + (r.duplicate ? ' class="muted"' : '') + '><td>' + esc(fmtDate(r.date)) + '</td><td>' + esc(r.description || '') + '</td><td>' + esc(r.reference || '') + '</td>' +
+      '<td class="num">' + (r.amount > 0 ? '+' : '−') + esc(cMoney(Math.abs(r.amount), cur)) + '</td><td>' + (r.duplicate ? chip('Already imported') : chip('New', 'ok')) + '</td></tr>').join('') + '</tbody></table></div>' +
+    '<div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button>' + (fresh.length ? '<button class="btn" data-action="bank-commit">' + ic('upload') + 'Import ' + fresh.length + ' line' + (fresh.length === 1 ? '' : 's') + '</button>' : '') + '</div>', 'x');
+};
+ACTIONS['bank-commit'] = async el => {
+  const r = await busy(el, call('commitBankImport', S.cache.bankPreview));
+  closeModal(); toast(r.count + ' statement line' + (r.count === 1 ? '' : 's') + ' imported'); await reloadCurrent();
+};
+
+ACTIONS['bank-match'] = el => {
+  const t = S.cache.bank.transactions.find(x => x.id === el.dataset.id); if (!t) return;
+  const used = id => S.cache.bank.matches.filter(m => m.status === 'Active' && m.targetId === id).reduce((s, m) => s + Number(m.amount), 0);
+  const day = d => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').getTime() : 0;
+  const targets = S.cache.bank.targets.filter(x => x.currency === t.currency && (t.amount > 0) === (x.type === 'Receipt'))
+    .map(x => Object.assign({}, x, { left: Math.round((x.amount - used(x.id)) * 100) / 100 })).filter(x => x.left > 0)
+    .sort((a, b) => (a.left === t.remaining ? 0 : 1) - (b.left === t.remaining ? 0 : 1) || Math.abs(day(a.date) - day(t.date)) - Math.abs(day(b.date) - day(t.date)));
+  if (!targets.length) return ask({ title: 'Nothing to match it to', body: t.amount > 0 ? 'There is no payment received with an amount left to match. Record the payment first (Sales → Receive payment), then match it here.' : 'There is no paid contractor invoice with an amount left to match.', ok: 'OK', cancel: 'Close' });
+  const amt = x => Math.min(x.left, t.remaining).toFixed(2);
+  openModal('Match a statement line', '<p><b>' + esc(bankTxLabel(t)) + '</b>' + (t.remaining !== Math.abs(t.amount) ? ' · ' + esc(cMoney(t.remaining, t.currency)) + ' not matched yet' : '') + '</p>' +
+    field(t.amount > 0 ? 'Payment received' : 'Contractor invoice paid', '<select id="bank-target" data-native="1" data-change="bank-target">' + targets.map(x => '<option value="' + esc(x.type + '|' + x.id) + '" data-amt="' + amt(x) + '">' + (x.left === t.remaining ? '★ ' : '') + esc(x.label + ' · ' + fmtDate(x.date) + ' · ' + cMoney(x.left, x.currency) + (x.left !== x.amount ? ' left of ' + cMoney(x.amount, x.currency) : '')) + '</option>').join('') + '</select>', '', targets[0].left === t.remaining ? '★ the same amount' : 'No payment has the same amount — check this is the right one.') +
+    field('Amount to match', '<input id="bank-amount" type="number" min="0.01" step="0.01" value="' + amt(targets[0]) + '">') +
+    (t.amount > 0 ? '<label class="check"><input id="bank-confirm" type="checkbox"> I checked the payment was in ' + esc(t.currency) + ' (the currency of a payment received is not recorded)</label>' : '<input id="bank-confirm" type="hidden">') +
+    '<div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button><button class="btn" data-action="bank-match-preview" data-id="' + esc(t.id) + '">' + ic('check') + 'Match</button></div>');
+};
+CHANGES['bank-target'] = el => { const o = el.selectedOptions[0], a = document.getElementById('bank-amount'); if (o && a) a.value = o.dataset.amt; };
+ACTIONS['bank-match-preview'] = async el => {
+  const [type, targetId] = document.getElementById('bank-target').value.split('|'), c = document.getElementById('bank-confirm');
+  const input = { transactionId: el.dataset.id, type, targetId, amount: Number(document.getElementById('bank-amount').value), confirmCurrency: c.type === 'hidden' ? false : c.checked };
+  const p = await call('previewBankMatch', input);
+  if (p.bankAfter !== 0 || p.targetAfter !== 0) {
+    if (!await ask({ title: 'A partial match', body: 'Left on the statement line: ' + cMoney(p.bankAfter, 'USD') + '\nLeft on the payment: ' + cMoney(p.targetAfter, 'USD') + '\nMatch the rest to something else later.', ok: 'Match' })) return;
+  }
+  await busy(el, call('commitBankMatch', Object.assign(input, { expected: p })));
+  closeModal(); toast('Matched'); await reloadCurrent();
+};
+ACTIONS['bank-void'] = async el => {
+  const why = await ask({ title: 'Undo this match?', body: 'The statement line and the payment become unmatched again. The match stays on file, marked void.', input: { label: 'Reason', required: true, placeholder: 'Matched to the wrong payment' }, ok: 'Undo match', tone: 'warn' });
+  if (!why) return;
+  await call('voidBankMatch', { id: el.dataset.id, reason: why });
+  toast('Match undone'); await reloadCurrent();
+};
+
+ACTIONS['bank-verify-statement'] = () => {
+  const accounts = S.cache.bank.accounts;
+  openModal('Check statement totals', '<p class="muted">From the statement\'s summary. Shows whether the lines imported for the period add up — a missing or doubled line shows as a difference.</p>' +
+    field('Account', '<select id="verify-account" data-native="1">' + accounts.map(a => '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>').join('') + '</select>') +
+    '<div class="grid g2">' + field('Statement from', '<input id="verify-from" type="date">') + field('to', '<input id="verify-to" type="date">') +
+    field('Opening balance', '<input id="verify-opening" type="number" step="0.01">') + field('Closing balance', '<input id="verify-closing" type="number" step="0.01">') + '</div>' +
+    field('Number of transactions on the statement', '<input id="verify-count" type="number" min="0" step="1">') +
+    '<div id="verify-out"></div><div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Close</button><button class="btn" data-action="bank-verify-run">' + ic('check') + 'Check</button></div>');
+};
+ACTIONS['bank-verify-run'] = async el => {
+  const input = { accountId: document.getElementById('verify-account').value };
+  ['from', 'to', 'opening', 'closing', 'count'].forEach(k => { input[k] = document.getElementById('verify-' + k).value; });
+  ['opening', 'closing', 'count'].forEach(k => { if (input[k] === '') throw new Error('Enter the ' + (k === 'count' ? 'number of transactions' : k + ' balance') + '.'); input[k] = Number(input[k]); });
+  const r = await busy(el, call('verifyBankStatement', input)), m = n => cMoney(n, r.currency);
+  document.getElementById('verify-out').innerHTML = '<div class="banner ' + (r.balanced ? 'ok' : 'bad') + '">' + ic(r.balanced ? 'check' : 'alert') + '<div><b>' + (r.balanced ? 'The lines add up.' : 'The lines do not add up.') + '</b><br>' +
+    esc(m(r.opening)) + ' opening ' + (r.net < 0 ? '−' : '+') + ' ' + esc(m(Math.abs(r.net))) + ' in the imported lines = ' + esc(m(r.opening + r.net)) + '; the statement says ' + esc(m(r.closing)) + (r.difference ? ' — <b>difference ' + esc(m(r.difference)) + '</b>' : '') + '.<br>' +
+    'Lines: ' + r.actualCount + ' imported, ' + r.expectedCount + ' on the statement' + (r.actualCount !== r.expectedCount ? ' — <b>' + Math.abs(r.expectedCount - r.actualCount) + (r.actualCount < r.expectedCount ? ' missing' : ' extra') + '</b>' : '') + '.<br><small>' + esc(r.warning) + '</small></div></div>';
+};
 Object.assign(ACTIONS, {
   nav: el => go(el.dataset.href),
   copy: el => copy(el.dataset.text || ''),
