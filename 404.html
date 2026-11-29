@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%22116%22%20height%3D%22116%22%20rx%3D%2226%22%20fill%3D%22%2312304d%22%20stroke%3D%22%232a4a68%22%20stroke-width%3D%223%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%2242%22%20r%3D%2215%22%20fill%3D%22%234de0c3%22%2F%3E%3Cpath%20d%3D%22M30%2092c3-17%2015-27%2030-27s27%2010%2030%2027%22%20fill%3D%22none%22%20stroke%3D%22%2370aaff%22%20stroke-width%3D%2211%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M48%2088l9%208%2017-19%22%20fill%3D%22none%22%20stroke%3D%22%23bff5ea%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E">
 <link rel="canonical" href="https://employee.intellisoft-tech.com/">
-<script>window.IE_CONFIG = {"e":"Y2V4ZS85M3phd3dNZWVpUzF5VkV2YVhmb2F3blpsSnJRSTN2X3hWOW96aThIZXI3VlEtUXBXZVlKMkkzZnlGdk5JMU1DS3diY3lmS0Evcy9zb3JjYW0vbW9jLmVsZ29vZy50cGlyY3MvLzpzcHR0aA==","version":"1.1.58"};</script>
+<script>window.IE_CONFIG = {"e":"Y2V4ZS85M3phd3dNZWVpUzF5VkV2YVhmb2F3blpsSnJRSTN2X3hWOW96aThIZXI3VlEtUXBXZVlKMkkzZnlGdk5JMU1DS3diY3lmS0Evcy9zb3JjYW0vbW9jLmVsZ29vZy50cGlyY3MvLzpzcHR0aA==","version":"1.1.59"};</script>
 <style>
 
 :root{--navy:#0b1b2e;--navy2:#12263d;--navy3:#1b3553;--line:#e3e8ef;--ink:#0f1c2b;--ink2:#41526a;--mute:#6b7a90;--bg:#f4f6f9;--card:#fff;
@@ -1554,15 +1554,32 @@ ACTIONS['add-contractor'] = () => openModal('Add contractor', '<form data-form="
   '<div class="foot-btns"><button type="button" class="btn ghost" data-action="close-modal">Cancel</button><button class="btn">Add contractor</button></div></form>', true);
 FORMS['emp-filter'] = v => go('#app/employees?' + Object.keys(v).filter(k => v[k]).map(k => k + '=' + encodeURIComponent(v[k])).join('&'));
 
-PAGES.onboarding = async () => {
-  const list = await call('listEmployees'); S.cache.emps = list;
-  const on = list.filter(e => e.status === 'Onboarding').sort((a, b) => (b.onboarding.toReview - a.onboarding.toReview) || String(a.startDate).localeCompare(String(b.startDate)));
-  return head('Onboarding', on.length + ' in onboarding', can('employees.edit') ? '<button class="btn" data-action="add-employee">' + ic('plus') + 'Add employee</button>' : '') +
-    '<div class="card">' + (on.length ? '<div class="tblwrap"><table class="tbl"><thead><tr><th>Employee</th><th>Work authorization</th><th>Start</th><th>Progress</th><th>To review</th><th class="hide-m">Waiting on employee</th><th class="hide-m">Overdue</th></tr></thead><tbody>' +
-      on.map(e => '<tr class="click" data-action="nav" data-href="#app/employee/' + e.id + '/onboarding"><td>' + empName(e) + '</td><td>' + esc(e.workAuth) + '</td><td>' + esc(fmtDate(e.startDate) || '—') + '</td>' +
+PAGES.onboarding = async (parts, params) => {
+  params = params || {};
+  const billing = can('pay.view');
+  const [list, clients] = await Promise.all([call('listEmployees'), billing ? call('listClients').catch(() => []) : Promise.resolve([])]); S.cache.emps = list;
+  const all = list.filter(e => e.status === 'Onboarding').sort((a, b) => (b.onboarding.toReview - a.onboarding.toReview) || String(a.startDate).localeCompare(String(b.startDate)));
+  const isCon = e => e.employmentType === CON_TYPE, nCon = all.filter(isCon).length, nEmp = all.length - nCon;
+  const show = ['employees', 'contractors', 'clients'].indexOf(params.show) >= 0 ? params.show : '';
+  const on = show === 'employees' ? all.filter(e => !isCon(e)) : show === 'contractors' ? all.filter(isCon) : all;
+  const gaps = c => (c.unsaved ? ['billing details (email, address, terms)'] : [!c.billingEmail ? 'billing email' : '', !c.hasAddress ? 'billing address' : '']).concat(c.noBillRate ? [c.noBillRate + ' without a bill rate'] : []).filter(Boolean);
+  const setup = clients.filter(c => c.status !== 'Inactive' && gaps(c).length);
+  const add = (can('employees.edit') ? '<button class="btn" data-action="add-employee">' + ic('plus') + 'Add employee</button> <button class="btn ghost" data-action="add-contractor">' + ic('briefcase') + 'Add contractor</button> ' : '') +
+    (billing && can('billing.manage') ? '<button class="btn ghost" data-action="client-new">' + ic('globe') + 'Add client</button>' : '');
+  const tab = (k, label, n) => '<a href="#app/onboarding' + (k ? '?show=' + k : '') + '" class="' + (show === k ? 'on' : '') + '">' + esc(label) + (n ? ' ' + chip(n) : '') + '</a>';
+  const people = '<div class="card">' + (on.length ? '<div class="tblwrap"><table class="tbl"><thead><tr><th>' + (show === 'contractors' ? 'Contractor' : show === 'employees' ? 'Employee' : 'Person') + '</th><th>Work authorization</th><th>Start</th><th>Progress</th><th>To review</th><th class="hide-m">Waiting on them</th><th class="hide-m">Overdue</th></tr></thead><tbody>' +
+      on.map(e => '<tr class="click" data-action="nav" data-href="#app/employee/' + e.id + '/onboarding"><td>' + empName(e) + (isCon(e) ? ' ' + chip('Contractor', 'info') : '') + (e.clientName ? '<br><small class="muted">' + ic('globe') + ' ' + esc(e.clientName) + (e.projectName ? ' · ' + esc(e.projectName) : '') + '</small>' : '') + '</td><td>' + esc(isCon(e) ? (e.businessName || e.workAuth || '—') : e.workAuth) + '</td><td>' + esc(fmtDate(e.startDate) || '—') + '</td>' +
         '<td style="min-width:120px">' + bar(e.onboarding.pct) + '<small class="muted">' + e.onboarding.done + ' of ' + e.onboarding.total + '</small></td><td>' + (e.onboarding.toReview ? chip(e.onboarding.toReview + ' to review', 'warn') : '—') + '</td>' +
         '<td class="hide-m">' + (e.onboarding.waitingOnEmployee || 0) + '</td><td class="hide-m">' + (e.onboarding.overdue ? chip(e.onboarding.overdue + ' overdue', 'bad') : '—') + '</td></tr>').join('') + '</tbody></table></div>'
-      : '<div class="empty">No one is onboarding right now.</div>') + '</div>';
+      : '<div class="empty">' + (show === 'contractors' ? 'No contractor is onboarding. <button class="btn sm ghost" data-action="add-contractor">' + ic('plus') + 'Add contractor</button>' : show === 'employees' ? 'No employee is onboarding right now.' : 'No one is onboarding right now.') + '</div>') + '</div>';
+  const clientCard = '<div class="card"><div class="card-h"><h3>' + ic('globe') + 'Clients to set up</h3><span class="muted">Billing email, billing address and a bill rate for everyone placed — then invoices can go out.</span></div>' +
+    (setup.length ? '<div class="tblwrap"><table class="tbl"><thead><tr><th>Client</th><th>People placed</th><th>Still needed</th><th></th></tr></thead><tbody>' + setup.map(c => '<tr class="click" data-action="nav" data-href="#app/client/' + encodeURIComponent(c.id) + '"><td><b>' + esc(c.name) + '</b></td><td>' + c.placements + '</td><td>' +
+      gaps(c).map(g => chip(g, 'warn')).join(' ') + '</td><td class="num"><a class="btn xs ghost" href="#app/client/' + encodeURIComponent(c.id) + '">Open</a></td></tr>').join('') + '</tbody></table></div>'
+      : '<div class="empty">' + (clients.length ? 'Every client is set up for billing.' : 'No clients yet.') + (can('billing.manage') ? ' <button class="btn sm ghost" data-action="client-new">' + ic('plus') + 'Add client</button>' : '') + '</div>') + '</div>';
+  const sub = [nEmp + ' employee' + (nEmp === 1 ? '' : 's'), nCon + ' contractor' + (nCon === 1 ? '' : 's')].join(' · ') + ' onboarding' + (billing ? ' · ' + setup.length + ' client' + (setup.length === 1 ? '' : 's') + ' to set up' : '');
+  return head('Onboarding', esc(sub), add) +
+    '<nav class="tabs">' + tab('', 'Everyone', all.length) + tab('employees', 'Employees', nEmp) + tab('contractors', 'Contractors', nCon) + (billing ? tab('clients', 'Clients', setup.length) : '') + '</nav>' +
+    (show === 'clients' ? clientCard : people + (show === '' && billing && setup.length ? clientCard : ''));
 };
 
 const EMP_TABS = [['', 'Profile'], ['onboarding', 'Onboarding'], ['documents', 'Documents'], ['timesheets', 'Timesheets'], ['invoices', 'Invoices'], ['immigration', 'Immigration'], ['notes', 'Notes']];
