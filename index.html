@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%22116%22%20height%3D%22116%22%20rx%3D%2226%22%20fill%3D%22%2312304d%22%20stroke%3D%22%232a4a68%22%20stroke-width%3D%223%22%2F%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%2242%22%20r%3D%2215%22%20fill%3D%22%234de0c3%22%2F%3E%3Cpath%20d%3D%22M30%2092c3-17%2015-27%2030-27s27%2010%2030%2027%22%20fill%3D%22none%22%20stroke%3D%22%2370aaff%22%20stroke-width%3D%2211%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M48%2088l9%208%2017-19%22%20fill%3D%22none%22%20stroke%3D%22%23bff5ea%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E">
 <link rel="canonical" href="https://employee.intellisoft-tech.com/">
-<script>window.IE_CONFIG = {"e":"Y2V4ZS85M3phd3dNZWVpUzF5VkV2YVhmb2F3blpsSnJRSTN2X3hWOW96aThIZXI3VlEtUXBXZVlKMkkzZnlGdk5JMU1DS3diY3lmS0Evcy9zb3JjYW0vbW9jLmVsZ29vZy50cGlyY3MvLzpzcHR0aA==","version":"1.1.59"};</script>
+<script>window.IE_CONFIG = {"e":"Y2V4ZS85M3phd3dNZWVpUzF5VkV2YVhmb2F3blpsSnJRSTN2X3hWOW96aThIZXI3VlEtUXBXZVlKMkkzZnlGdk5JMU1DS3diY3lmS0Evcy9zb3JjYW0vbW9jLmVsZ29vZy50cGlyY3MvLzpzcHR0aA==","version":"1.1.60"};</script>
 <style>
 
 :root{--navy:#0b1b2e;--navy2:#12263d;--navy3:#1b3553;--line:#e3e8ef;--ink:#0f1c2b;--ink2:#41526a;--mute:#6b7a90;--bg:#f4f6f9;--card:#fff;
@@ -467,10 +467,10 @@ const IC_PATHS = {
   out: '<path d="M14 4.5h5.5v15H14"/><path d="M10 8l-4 4 4 4M6 12h10"/>'
 };
 const ic = (k, cls) => '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (IC_PATHS[k] || IC_PATHS.spark) + '</svg>';
-const LOGO = '<svg class="logo" viewBox="0 0 120 120" aria-hidden="true"><rect x="2" y="2" width="116" height="116" rx="26" fill="#12304d" stroke="#2a4a68" stroke-width="3"/>' +
-  '<circle cx="60" cy="42" r="15" fill="#4de0c3"/><path d="M30 92c3-17 15-27 30-27s27 10 30 27" fill="none" stroke="#70aaff" stroke-width="11" stroke-linecap="round"/>' +
-  '<path d="M48 88l9 8 17-19" fill="none" stroke="#bff5ea" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const BRAND = '<span class="brand">' + LOGO + '<span>Intelli<b>Emp</b></span></span>';
+const LOGO = '<svg class="logo" viewBox="0 0 120 120" aria-hidden="true"><rect x="3" y="3" width="114" height="114" rx="30" fill="#12263d" stroke="#1fb5a3" stroke-width="5"/>' +
+  '<path d="M60 34L32 81M60 34L88 81M32 81H88" fill="none" stroke="#5fe0cb" stroke-width="5.5" stroke-linecap="round"/>' +
+  '<circle cx="60" cy="34" r="15" fill="#ffffff"/><circle cx="32" cy="81" r="13" fill="#1fb5a3"/><circle cx="88" cy="81" r="13" fill="#1fb5a3"/></svg>';   // IntelliForce: a connected team (1.1.60)
+const BRAND = '<span class="brand">' + LOGO + '<span>Intelli<b>Force</b></span></span>';
 const CONF = (function () {
   const c = (typeof window !== 'undefined' && window.IE_CONFIG) || {};
   if (!c.apiUrl && c.e) { try { c.apiUrl = atob(String(c.e)).split('').reverse().join(''); } catch (x) { c.apiUrl = ''; } }
